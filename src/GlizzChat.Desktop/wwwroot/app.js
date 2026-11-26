@@ -307,6 +307,21 @@
     });
   }
 
+  function showInviteCode() {
+    if (!activeServer) { toast("Choose a server first."); return; }
+    const code = activeServer.inviteCode || activeServer.id.slice(0, 12).toUpperCase();
+    openModal({
+      eyebrow: "BRING YOUR PEOPLE", title: "Invite to " + activeServer.name,
+      description: "Share this invite code with people you want to join your community.",
+      fields: '<div class="modal-field"><label>SERVER INVITE CODE</label><input name="inviteCode" value="' + escapeAttr(code) + '" readonly></div>',
+      submit: "Copy invite code",
+      onSubmit: async values => {
+        await navigator.clipboard.writeText(values.inviteCode);
+        toast("Invite code copied.");
+      }
+    });
+  }
+
   function createChannel() {
     if (!activeServer) { toast("Choose a server first."); return; }
     openModal({
@@ -357,19 +372,32 @@
 
   async function showRoles() {
     if (!activeServer) { toast("Open a server first."); return; }
-    const roles = await api("/api/servers/" + activeServer.id + "/roles");
+    const [roles, members] = await Promise.all([
+      api("/api/servers/" + activeServer.id + "/roles"),
+      api("/api/servers/" + activeServer.id + "/members")
+    ]);
     const roleHtml = roles.map(role => '<div class="role-row"><span style="color:' + escapeAttr(role.color) + '">●</span><strong>' + escapeHtml(role.name) + '</strong><small>' + permissionLabel(role.permissions) + '</small></div>').join("");
+    const roleOptions = roles.map(role => '<option value="' + escapeAttr(role.id) + '">' + escapeHtml(role.name) + '</option>').join("");
+    const memberOptions = members.map(member => '<option value="' + escapeAttr(member.id) + '">' + escapeHtml(member.username) + ' · ' + escapeHtml(member.role) + '</option>').join("");
     openModal({
       eyebrow: "COMMUNITY SETTINGS", title: "Roles & permissions",
-      description: "Roles determine who can view, send messages, manage channels and manage roles.",
-      fields: '<div class="roles-list">' + (roleHtml || "<p>No roles found.</p>") + '</div><div class="modal-field"><label>NEW ROLE NAME</label><input name="name" maxlength="32" placeholder="Moderator"></div><div class="modal-field"><label>PERMISSIONS</label><select name="permissions"><option value="3">View + send messages</option><option value="7">View, send + manage channels</option><option value="11">View, send + manage roles</option><option value="15">All permissions</option></select></div>',
-      submit: "Create role",
+      description: "Create roles, set permission levels and assign roles to server members.",
+      fields: '<div class="roles-list">' + (roleHtml || "<p>No roles found.</p>") + '</div><div class="modal-field"><label>NEW ROLE NAME (OPTIONAL)</label><input name="name" maxlength="32" placeholder="Moderator"></div><div class="modal-field"><label>NEW ROLE PERMISSIONS</label><select name="permissions"><option value="3">View + send messages</option><option value="7">View, send + manage channels</option><option value="11">View, send + manage roles</option><option value="15">All permissions</option></select></div><div class="modal-field"><label>ASSIGN EXISTING ROLE</label><select name="memberId"><option value="">Choose a member…</option>' + memberOptions + '</select></div><div class="modal-field"><label>ROLE</label><select name="roleId"><option value="">Choose a role…</option>' + roleOptions + '</select></div>',
+      submit: "Save role settings",
       onSubmit: async values => {
-        if (!values.name) throw new Error("Enter a role name.");
-        await api("/api/servers/" + activeServer.id + "/roles", {
-          method: "POST", body: JSON.stringify({ name: values.name, permissions: Number(values.permissions), color: "#a99aff" })
+        if (values.name && values.name.trim()) {
+          await api("/api/servers/" + activeServer.id + "/roles", {
+            method: "POST", body: JSON.stringify({ name: values.name.trim(), permissions: Number(values.permissions), color: "#a99aff" })
+          });
+          toast("Role created. Reopen roles to assign it.");
+          return;
+        }
+        if (!values.memberId || !values.roleId) throw new Error("Create a role or choose a member and role to assign.");
+        await api("/api/servers/" + activeServer.id + "/members/" + values.memberId + "/role", {
+          method: "POST", body: JSON.stringify({ roleId: values.roleId })
         });
-        toast("Role created."); await showRoles();
+        toast("Member role updated.");
+        refreshMembers();
       }
     });
   }
@@ -649,6 +677,7 @@
     $("createServerButton").addEventListener("click", createServer);
     $("welcomeCreateServer").addEventListener("click", createServer);
     $("createChannelButton").addEventListener("click", createChannel);
+    $("workspaceMenuButton").addEventListener("click", showInviteCode);
     $("createGroupButton").addEventListener("click", createGroup);
     $("joinServerButton").addEventListener("click", joinServer);
     $("rolesButton").addEventListener("click", () => showRoles().catch(error => toast(error.message)));
