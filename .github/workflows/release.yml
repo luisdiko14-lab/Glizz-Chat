@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           $publish = (Resolve-Path "artifacts/stage").Path
-          wix build installer/GlizzChat.wxs -ext WixToolset.UI.wixext/5.0.2 -ext WixToolset.Util.wixext/5.0.2 -d Version=1.0.0 "-d PublishDir=$publish" -o artifacts/dist/Glizz-Chat-Setup.msi
+          wix build installer/GlizzChat.wxs -ext WixToolset.UI.wixext/5.0.2 -ext WixToolset.Util.wixext/5.0.2 -d "Version=1.0.0" -d "PublishDir=$publish" -o artifacts/dist/Glizz-Chat-Setup.msi
           if ($LASTEXITCODE -ne 0) { throw "WiX MSI compilation failed." }
 
       - name: Create SHA-256 manifest
