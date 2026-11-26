@@ -31,7 +31,11 @@ public sealed class MainForm : Form
         Controls.Add(_browser);
         Shown += async (_, _) => await InitializeBrowserAsync();
         FormClosing += (_, _) => _closing = true;
-        FormClosed += (_, _) => CleanupTemporaryProfile();
+        FormClosed += (_, _) =>
+        {
+            CleanupLocalServer();
+            CleanupTemporaryProfile();
+        };
     }
 
     private static Icon LoadApplicationIcon()
@@ -174,6 +178,27 @@ public sealed class MainForm : Form
             parsed.Scheme is not ("https" or "http")) return;
         try { Process.Start(new ProcessStartInfo(parsed.ToString()) { UseShellExecute = true }); }
         catch (Exception ex) { Debug.WriteLine(ex.Message); }
+    }
+
+    private void CleanupLocalServer()
+    {
+        if (_localServer is null) return;
+        try
+        {
+            if (!_localServer.HasExited)
+            {
+                _localServer.Kill(entireProcessTree: true);
+                _localServer.WaitForExit(5000);
+            }
+        }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception ex) { Debug.WriteLine(ex.Message); }
+        catch (System.TimeoutException) { }
+        finally
+        {
+            _localServer.Dispose();
+            _localServer = null;
+        }
     }
 
     private void CleanupTemporaryProfile()

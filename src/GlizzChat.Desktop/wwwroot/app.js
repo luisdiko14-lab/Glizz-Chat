@@ -55,9 +55,13 @@
     const registering = mode === "register";
     $("username").classList.toggle("hidden", !registering);
     $("usernameLabel").classList.toggle("hidden", !registering);
+    $("username").required = registering;
     $("email").classList.toggle("hidden", !registering);
     $("emailLabel").classList.toggle("hidden", !registering);
-    $("loginName").placeholder = registering ? "Email address" : "you@example.com or username";
+    $("email").required = registering;
+    $("loginName").classList.toggle("hidden", registering);
+    $("loginNameLabel").classList.toggle("hidden", registering);
+    $("loginName").required = !registering;
     $("authSubmitText").textContent = registering ? "Create your account" : "Continue";
     $("password").autocomplete = registering ? "new-password" : "current-password";
     setAuthError("");

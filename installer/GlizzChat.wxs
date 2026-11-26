@@ -28,7 +28,7 @@
     </Feature>
 
     <SetProperty Id="RunPrerequisites"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]scripts\Install-Dependencies.ps1&quot; -Quiet -InstallAllUsers"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]\scripts\Install-Dependencies.ps1&quot; -Quiet -InstallAllUsers"
                  Before="RunPrerequisites"
                  Sequence="execute"
                  Condition="NOT Installed" />

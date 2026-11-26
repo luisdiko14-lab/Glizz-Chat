@@ -83,7 +83,7 @@ public sealed class ChatHub(ChatStore store) : Hub
     public async Task RelayVoiceSignal(string channelId, string targetUserId, object signal)
     {
         if (!await store.CanAccessTargetAsync(UserId, "channel", channelId) ||
-            !await store.IsChannelMemberAsync(targetUserId, channelId)) return;
+            !await store.CanAccessTargetAsync(targetUserId, "channel", channelId)) return;
         await Clients.Group(UserGroup(targetUserId)).SendAsync("VoiceSignal", new
         {
             channelId,
