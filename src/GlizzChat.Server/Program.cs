@@ -30,7 +30,7 @@ var tokens = app.Services.GetRequiredService<TokenService>();
 app.UseCors("desktop");
 app.Use(async (context, next) =>
 {
-    var authorization = context.Request.Headers.Authorization.ToString();
+    var authorization = context.Request.Headers["Authorization"].ToString();
     var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
         ? authorization[7..].Trim()
         : context.Request.Path.StartsWithSegments("/hub")
