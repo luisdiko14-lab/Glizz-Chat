@@ -530,12 +530,30 @@
     $("callStatus").textContent = "Connected · " + (voicePeers.size + 1) + " in the room";
   }
   function attachRemoteStream(stream) {
-    let audio = $("remoteVideos").querySelector("audio[data-stream]");
-    if (!audio) {
-      audio = document.createElement("audio"); audio.dataset.stream = "true";
-      audio.autoplay = true; audio.playsInline = true; $("remoteVideos").appendChild(audio);
+    const hasVideo = stream.getVideoTracks().length > 0;
+    const tag = hasVideo ? "video" : "audio";
+    let media = Array.from($("remoteVideos").querySelectorAll("[data-stream]")).find(x => x.dataset.stream === stream.id);
+    if (!media) {
+      media = document.createElement(tag);
+      media.dataset.stream = stream.id;
+      media.autoplay = true;
+      media.playsInline = true;
+      $("remoteVideos").appendChild(media);
     }
-    audio.srcObject = stream; audio.play().catch(() => {});
+    media.srcObject = stream;
+    media.play().catch(() => {});
+  }
+
+  function attachLocalPreview(stream) {
+    if (!stream.getVideoTracks().length) return;
+    const video = document.createElement("video");
+    video.dataset.local = "true";
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    $("remoteVideos").prepend(video);
+    video.play().catch(() => {});
   }
 
   async function getConversationPeer(conversationId) {
@@ -555,6 +573,7 @@
       if (!target) { toast("No one else is in this conversation yet."); return; }
       callTargetId = target.id;
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      attachLocalPreview(localStream);
       callPeer = newPeerConnection(candidate => hub.invoke("SendCallSignal", callTargetId, { type: "ice", candidate }).catch(() => {}));
       const offer = await callPeer.createOffer();
       await callPeer.setLocalDescription(offer);
@@ -599,6 +618,7 @@
     try {
       callTargetId = pendingCall.fromUserId;
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      attachLocalPreview(localStream);
       callPeer = newPeerConnection(candidate => hub.invoke("SendCallSignal", callTargetId, { type: "ice", candidate }).catch(() => {}));
       await callPeer.setRemoteDescription(pendingCall.signal.description);
       const answer = await callPeer.createAnswer();
@@ -617,7 +637,9 @@
     row.innerHTML = '<button id="muteCallButton" class="call-control">♩</button><button id="videoCallButton" class="call-control">▣</button><button id="endCallButton" class="call-control end-call">×</button>';
     $("muteCallButton").addEventListener("click", toggleMute);
     $("videoCallButton").addEventListener("click", toggleVideo);
-    $("endCallButton").addEventListener("click", () => finishDirectCall(true));
+    $("endCallButton").addEventListener("click", () => {
+      if (activeVoiceChannel) leaveVoiceChannel(); else finishDirectCall(true);
+    });
   }
   function toggleMute() {
     const track = localStream?.getAudioTracks()[0];
@@ -702,7 +724,9 @@
     $("callClose").addEventListener("click", () => {
       if (activeVoiceChannel) leaveVoiceChannel(); else finishDirectCall(true);
     });
-    $("endCallButton").addEventListener("click", () => finishDirectCall(true));
+    $("endCallButton").addEventListener("click", () => {
+      if (activeVoiceChannel) leaveVoiceChannel(); else finishDirectCall(true);
+    });
     $("muteCallButton").addEventListener("click", toggleMute);
     $("videoCallButton").addEventListener("click", toggleVideo);
     $("homeButton").addEventListener("click", () => {
