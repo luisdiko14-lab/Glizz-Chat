@@ -1,3 +1,5 @@
+using System.Windows.Forms;
+
 namespace GlizzChat.Desktop;
 
 internal static class Program

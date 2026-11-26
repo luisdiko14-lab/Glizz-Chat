@@ -16,6 +16,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3595.46" />
     <Content Include="wwwroot\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
 </Project>
