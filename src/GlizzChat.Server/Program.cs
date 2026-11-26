@@ -20,7 +20,7 @@ builder.Services.AddSignalR(options =>
     options.EnableDetailedErrors = builder.Environment.IsDevelopment();
 });
 builder.Services.AddCors(options => options.AddPolicy("desktop", policy =>
-    policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+    policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 var store = app.Services.GetRequiredService<ChatStore>();
@@ -107,7 +107,30 @@ app.MapPost("/api/servers", async (HttpContext context, CreateServerRequest requ
     if (userId is null) return Results.Unauthorized();
     if (name.Length is < 2 or > 48) return Results.BadRequest(new { error = "Server name must be 2–48 characters." });
     var id = await store.CreateServerAsync(userId, name);
-    return Results.Ok(new { id });
+    return Results.Ok(new { id, inviteCode = id[..12].ToUpperInvariant() });
+});
+
+app.MapPost("/api/servers/join", async (HttpContext context, JoinServerRequest request) =>
+{
+    var userId = GetUserId(context);
+    if (userId is null) return Results.Unauthorized();
+    var code = (request.InviteCode ?? string.Empty).Trim();
+    if (code.Length < 8 || !await store.JoinServerAsync(userId, code)) return Results.BadRequest(new { error = "That invite code is invalid." });
+    return Results.Ok(new { success = true });
+});
+
+app.MapGet("/api/servers/{serverId}/members", async (HttpContext context, string serverId) =>
+{
+    var userId = GetUserId(context);
+    return userId is null ? Results.Unauthorized() : Results.Ok(await store.GetMembersAsync(userId, serverId));
+});
+
+app.MapPost("/api/servers/{serverId}/members/{memberId}/role", async (HttpContext context, string serverId, string memberId, AssignRoleRequest request) =>
+{
+    var userId = GetUserId(context);
+    if (userId is null) return Results.Unauthorized();
+    var assigned = await store.AssignRoleAsync(userId, serverId, memberId, request.RoleId ?? string.Empty);
+    return assigned ? Results.Ok(new { success = true }) : Results.Forbid();
 });
 
 app.MapGet("/api/servers/{serverId}/channels", async (HttpContext context, string serverId) =>
@@ -162,6 +185,12 @@ app.MapPost("/api/conversations", async (HttpContext context, CreateConversation
         : Results.Ok(new { id });
 });
 
+app.MapGet("/api/conversations/{conversationId}/members", async (HttpContext context, string conversationId) =>
+{
+    var userId = GetUserId(context);
+    return userId is null ? Results.Unauthorized() : Results.Ok(await store.GetConversationMembersAsync(userId, conversationId));
+});
+
 app.MapGet("/api/messages/{targetType}/{targetId}", async (HttpContext context, string targetType, string targetId) =>
 {
     var userId = GetUserId(context);
@@ -187,3 +216,6 @@ public sealed record CreateServerRequest(string? Name);
 public sealed record CreateChannelRequest(string? Name, string? Type);
 public sealed record CreateRoleRequest(string? Name, int Permissions, string? Color);
 public sealed record CreateConversationRequest(string? Name, string[]? Usernames);
+
+public sealed record JoinServerRequest(string? InviteCode);
+public sealed record AssignRoleRequest(string? RoleId);
