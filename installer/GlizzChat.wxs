@@ -8,7 +8,6 @@
            InstallerVersion="500">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Glizz Chat is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="ARPPRODUCTICON" Value="GlizzChatIcon" />
     <Icon Id="GlizzChatIcon" SourceFile="$(var.PublishDir)\glizz-chat.ico" />
     <WixVariable Id="WixUILicenseRtf" Value="installer\License.rtf" />
@@ -19,7 +18,15 @@
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ProgramMenuSubfolder" Name="Glizz Chat" />
     </StandardDirectory>
-    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="*">
+        <Shortcut Id="DesktopShortcut" Name="Glizz Chat"
+                  Target="[INSTALLFOLDER]GlizzChat.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="GlizzChatIcon" />
+        <RegistryValue Root="HKLM" Key="Software\GlizzChat" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
 
     <Feature Id="MainFeature" Title="Glizz Chat" Level="1">
       <ComponentGroupRef Id="AppFiles" />
@@ -62,14 +69,6 @@
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
-    <DirectoryRef Id="DesktopFolder">
-      <Component Id="DesktopShortcut" Guid="*">
-        <Shortcut Id="DesktopShortcut" Name="Glizz Chat"
-                  Target="[INSTALLFOLDER]GlizzChat.exe"
-                  WorkingDirectory="INSTALLFOLDER" Icon="GlizzChatIcon" />
-        <RegistryValue Root="HKLM" Key="Software\GlizzChat" Name="DesktopShortcut"
-                       Type="integer" Value="1" KeyPath="yes" />
-      </Component>
-    </DirectoryRef>
+
   </Fragment>
 </Wix>
