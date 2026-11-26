@@ -1,0 +1,9 @@
+**/bin
+**/obj
+.git
+.github
+artifacts
+.vs
+.vscode
+__pycache__
+.venv
