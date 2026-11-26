@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="theme-color" content="#111320">
+  <title>Glizz Chat</title>
+  <link rel="icon" href="glizz-chat.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@10.0.0/dist/browser/signalr.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <section id="authGate" class="auth-gate">
+    <div class="auth-card glass">
+      <div class="brand-lockup"><div class="brand-mark">G</div><div><div class="brand-name">glizz<span>.</span></div><div class="brand-caption">YOUR PEOPLE. YOUR SPACE.</div></div></div>
+      <div class="auth-copy"><span class="eyebrow">A BETTER WAY TO HANG OUT</span><h1>Good conversations<br><span>feel like home.</span></h1><p>Messages, communities and calls — all in one beautiful place.</p></div>
+      <div class="auth-tabs"><button class="tab active" data-auth-mode="login">Sign in</button><button class="tab" data-auth-mode="register">Create account</button></div>
+      <form id="authForm">
+        <label id="usernameLabel" class="field-label hidden">Username</label><input id="username" class="field hidden" autocomplete="username" placeholder="Choose a username">
+        <label class="field-label">Email or username</label><input id="loginName" class="field" autocomplete="username" placeholder="you@example.com" required>
+        <label id="emailLabel" class="field-label hidden">Email</label><input id="email" class="field hidden" type="email" autocomplete="email" placeholder="you@example.com">
+        <label class="field-label">Password</label><input id="password" class="field" type="password" autocomplete="current-password" placeholder="At least 10 characters" required>
+        <div id="authError" class="form-error" role="alert"></div>
+        <button class="primary-button full" type="submit"><span id="authSubmitText">Continue</span><span>↗</span></button>
+      </form>
+      <div class="auth-foot"><span class="status-dot"></span> Private by design <span>·</span> Built for your community</div>
+    </div>
+    <div class="auth-side"><div class="orb orb-a"></div><div class="orb orb-b"></div><div class="quote-card glass"><div class="quote-stars">✦ ✦ ✦</div><h2>More than messages.</h2><p>Find your people, make a little noise, and stay close — wherever life takes you.</p><div class="avatar-stack"><span class="avatar a1">M</span><span class="avatar a2">J</span><span class="avatar a3">A</span><span class="avatar a4">S</span><span class="avatar-count">+ friends</span></div></div><div class="floating-note glass">✧ &nbsp;Your corner of the internet</div></div>
+  </section>
+
+  <main id="appShell" class="app-shell hidden">
+    <aside class="server-rail">
+      <button class="rail-home active" id="homeButton" title="Home">G</button>
+      <div class="rail-divider"></div>
+      <div id="serverRail" class="server-list"></div>
+      <button class="rail-add" id="createServerButton" title="Create a server">＋</button>
+      <button class="rail-add join-add" id="joinServerButton" title="Join a server">⌁</button>
+    </aside>
+
+    <aside class="channel-sidebar">
+      <div class="workspace-heading"><div><span class="eyebrow">YOUR SPACE</span><h2 id="workspaceTitle">Messages</h2></div><button class="icon-button" id="workspaceMenuButton" title="Workspace menu">···</button></div>
+      <div class="sidebar-search"><span>⌕</span><input id="quickSearch" placeholder="Find a conversation"></div>
+      <div class="sidebar-section"><div class="section-heading"><span>CHANNELS</span><button id="createChannelButton" class="tiny-add" title="Create channel">＋</button></div><div id="channelList" class="channel-list"><div class="sidebar-hint">Choose a community</div></div></div>
+      <div class="sidebar-section dm-section"><div class="section-heading"><span>DIRECT MESSAGES</span><button id="createGroupButton" class="tiny-add" title="New group">＋</button></div><div id="conversationList" class="conversation-list"></div></div>
+      <div class="sidebar-bottom">
+        <div class="profile-card"><div class="avatar me-avatar" id="myAvatar">U</div><div class="profile-meta"><strong id="myUsername">You</strong><span><i class="status-dot"></i> Online</span></div><button class="icon-button" id="settingsButton" title="Settings">⚙</button><button class="icon-button logout-button" id="logoutButton" title="Sign out">↪</button></div>
+      </div>
+    </aside>
+
+    <section class="chat-area">
+      <header class="chat-header">
+        <div class="chat-title-group"><div class="chat-symbol" id="chatSymbol">#</div><div><h2 id="chatTitle">Welcome to Glizz</h2><p id="chatSubtitle">A little space for your people</p></div></div>
+        <div class="header-actions"><span id="connectionPill" class="connection-pill"><i></i> Connecting</span><button class="icon-button" id="membersButton" title="Members">♙</button><button class="icon-button" id="callButton" title="Start a call">⌕</button><button class="icon-button" id="rolesButton" title="Roles & permissions">✧</button></div>
+      </header>
+      <div id="welcomeState" class="welcome-state"><div class="welcome-icon">✳</div><span class="eyebrow">A PLACE TO BELONG</span><h1>Make yourself<br><span>at home.</span></h1><p>Pick a channel or start a conversation.<br>Your next favorite chat starts here.</p><button id="welcomeCreateServer" class="primary-button">Create your first server <span>↗</span></button></div>
+      <div id="messageScroll" class="message-scroll hidden"><div id="messageList" class="message-list"></div></div>
+      <div id="typingLine" class="typing-line"></div>
+      <form id="composer" class="composer hidden">
+        <button type="button" class="composer-tool" id="emojiButton" title="Emoji">☺</button>
+        <textarea id="messageInput" rows="1" maxlength="4000" placeholder="Write something lovely…"></textarea>
+        <button type="button" id="gifButton" class="composer-tool" title="Add attachment">＋</button>
+        <button type="submit" class="send-button" title="Send message">↑</button>
+        <div id="emojiPicker" class="emoji-picker hidden"></div>
+      </form>
+      <div class="composer-note">Be kind. Be curious. Be you.</div>
+    </section>
+
+    <aside id="memberSidebar" class="member-sidebar">
+      <div class="member-heading"><span class="eyebrow">COMMUNITY</span><h3>People</h3></div>
+      <div class="member-group"><div class="member-group-title"><span class="status-dot"></span> ONLINE <span id="onlineCount">1</span></div><div id="memberList" class="member-list"><div class="member-row"><span class="avatar mini">U</span><span>You</span><i class="status-dot"></i></div></div></div>
+      <div class="member-footer"><span class="tiny-orb"></span><div><strong>Stay connected</strong><small>Your people are one tap away</small></div></div>
+    </aside>
+  </main>
+
+  <div id="modalLayer" class="modal-layer hidden">
+    <div class="modal-card glass">
+      <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+      <div class="eyebrow" id="modalEyebrow">MAKE IT YOURS</div><h2 id="modalTitle">Create a server</h2><p id="modalDescription">Bring your people together.</p>
+      <form id="modalForm"><div id="modalFields"></div><div id="modalError" class="form-error"></div><button type="submit" class="primary-button full"><span id="modalSubmit">Create</span><span>↗</span></button></form>
+    </div>
+  </div>
+
+  <div id="callOverlay" class="call-overlay hidden">
+    <div class="call-card glass"><button class="modal-close" id="callClose">×</button><div class="call-pulse">◉</div><span class="eyebrow" id="callEyebrow">GLIZZ CALL</span><h2 id="callTitle">Calling…</h2><p id="callStatus">Connecting securely</p><div id="remoteVideos" class="remote-videos"></div><div class="call-actions"><button id="muteCallButton" class="call-control">♩</button><button id="videoCallButton" class="call-control">▣</button><button id="endCallButton" class="call-control end-call">×</button></div></div>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
