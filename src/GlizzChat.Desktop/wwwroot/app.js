@@ -10,7 +10,7 @@
   let me = null, hub = null, authMode = "login";
   let activeServer = null, activeTargetType = null, activeTargetId = null, activeTargetName = "";
   let activeVoiceChannel = null, localStream = null, voicePeers = new Map();
-  let callPeer = null, callTargetId = null, pendingCall = null;
+  let callPeer = null, callTargetId = null, pendingCall = null, pendingDirectIce = [];
   let typingTimer = null, typingStopTimer = null, toastTimer = null;
   let presence = new Map(), conversations = [], servers = [];
 
@@ -480,6 +480,7 @@
     if (activeVoiceChannel && hub) await hub.invoke("LeaveVoiceChannel", activeVoiceChannel).catch(() => {});
     for (const peer of voicePeers.values()) peer.close();
     voicePeers.clear(); activeVoiceChannel = null; stopLocalStream();
+    $("remoteVideos").innerHTML = "";
     $("callOverlay").classList.add("hidden");
   }
   function stopLocalStream() {
@@ -572,6 +573,7 @@
       const target = await getConversationPeer(activeTargetId);
       if (!target) { toast("No one else is in this conversation yet."); return; }
       callTargetId = target.id;
+      pendingDirectIce = [];
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       attachLocalPreview(localStream);
       callPeer = newPeerConnection(candidate => hub.invoke("SendCallSignal", callTargetId, { type: "ice", candidate }).catch(() => {}));
@@ -601,8 +603,14 @@
       showIncomingCallActions();
       return;
     }
-    if (signal.type === "answer" && callPeer) await callPeer.setRemoteDescription(signal.description).catch(console.warn);
-    else if (signal.type === "ice" && callPeer && signal.candidate) await callPeer.addIceCandidate(signal.candidate).catch(() => {});
+    if (signal.type === "answer" && callPeer) {
+      await callPeer.setRemoteDescription(signal.description).catch(console.warn);
+      for (const candidate of pendingDirectIce) await callPeer.addIceCandidate(candidate).catch(() => {});
+      pendingDirectIce = [];
+    } else if (signal.type === "ice" && signal.candidate) {
+      if (callPeer && callPeer.remoteDescription) await callPeer.addIceCandidate(signal.candidate).catch(() => {});
+      else pendingDirectIce.push(signal.candidate);
+    }
   }
   function showIncomingCallActions() {
     const row = document.querySelector(".call-actions");
@@ -617,10 +625,13 @@
     if (!pendingCall) return;
     try {
       callTargetId = pendingCall.fromUserId;
+      pendingDirectIce = [];
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       attachLocalPreview(localStream);
       callPeer = newPeerConnection(candidate => hub.invoke("SendCallSignal", callTargetId, { type: "ice", candidate }).catch(() => {}));
       await callPeer.setRemoteDescription(pendingCall.signal.description);
+      for (const candidate of pendingDirectIce) await callPeer.addIceCandidate(candidate).catch(() => {});
+      pendingDirectIce = [];
       const answer = await callPeer.createAnswer();
       await callPeer.setLocalDescription(answer);
       await hub.invoke("SendCallSignal", callTargetId, { type: "answer", description: callPeer.localDescription });
@@ -664,7 +675,7 @@
   function finishDirectCall(notify) {
     if (notify && callTargetId && hub) hub.invoke("SendCallSignal", callTargetId, { type: "hangup" }).catch(() => {});
     if (callPeer) callPeer.close();
-    callPeer = null; callTargetId = null; pendingCall = null;
+    callPeer = null; callTargetId = null; pendingCall = null; pendingDirectIce = [];
     stopLocalStream(); $("remoteVideos").innerHTML = "";
     $("callOverlay").classList.add("hidden"); resetCallButtons();
   }
