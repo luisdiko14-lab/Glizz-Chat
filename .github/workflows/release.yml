@@ -37,6 +37,12 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1 -Configuration Release
 
+      - name: Smoke-test the published server API and SQLite persistence
+        shell: pwsh
+        run: |
+          python scripts/smoke_test.py --server artifacts/publish/server/GlizzChat.Server.exe
+          if ($LASTEXITCODE -ne 0) { throw "The Glizz Chat server smoke test failed." }
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
