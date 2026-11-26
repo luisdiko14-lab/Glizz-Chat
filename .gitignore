@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+.vs/
+.vscode/
+artifacts/
+dist/
+*.user
+*.suo
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.key
+__pycache__/
+.venv/
+.python-version
