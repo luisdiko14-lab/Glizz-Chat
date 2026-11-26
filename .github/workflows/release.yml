@@ -1,0 +1,109 @@
+name: Build and Release Glizz Chat
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glizz-chat-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: requirements-build.txt
+
+      - name: Build and stage app + local server
+        shell: pwsh
+        run: ./scripts/build.ps1 -Configuration Release
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+
+      - name: Build Setup.exe
+        shell: pwsh
+        run: |
+          $pf86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          $iscc = Join-Path $pf86 "Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = Join-Path $env:ProgramFiles "Inno Setup 6/ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe was not found." }
+          & $iscc installer/GlizzChat.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+
+      - name: Install WiX Toolset 5 and extensions
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "WiX Toolset install failed." }
+          wix extension add WixToolset.UI.wixext
+          if ($LASTEXITCODE -ne 0) { throw "WiX UI extension install failed." }
+          wix extension add WixToolset.Util.wixext
+          if ($LASTEXITCODE -ne 0) { throw "WiX Util extension install failed." }
+
+      - name: Build Setup.msi
+        shell: pwsh
+        run: |
+          $publish = (Resolve-Path "artifacts/stage").Path
+          wix build installer/GlizzChat.wxs -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d Version=1.0.0 "-d PublishDir=$publish" -o artifacts/dist/Glizz-Chat-Setup.msi
+          if ($LASTEXITCODE -ne 0) { throw "WiX MSI compilation failed." }
+
+      - name: Create SHA-256 manifest
+        shell: pwsh
+        run: |
+          python scripts/package.py --checksums artifacts/dist/Glizz-Chat-win-x64.zip artifacts/dist/Glizz-Chat-Setup.exe artifacts/dist/Glizz-Chat-Setup.msi
+          if ($LASTEXITCODE -ne 0) { throw "Checksum generation failed." }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Glizz-Chat-Windows-x64
+          path: artifacts/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_REF: ${{ github.ref }}
+          BUILD_REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $files = @(
+            "artifacts/dist/Glizz-Chat-Setup.exe",
+            "artifacts/dist/Glizz-Chat-Setup.msi",
+            "artifacts/dist/Glizz-Chat-win-x64.zip",
+            "artifacts/dist/SHA256SUMS.txt"
+          )
+          if ($env:BUILD_REF -like "refs/tags/v*") {
+            $tag = $env:BUILD_REF_NAME
+            gh release create $tag @files --title "Glizz Chat $tag" --generate-notes
+          } else {
+            $tag = "nightly-$env:RUN_NUMBER"
+            gh release create $tag @files --title "Glizz Chat build $env:RUN_NUMBER" --notes "Automated build from main. This is a prerelease." --prerelease --target $env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release publishing failed." }
