@@ -155,8 +155,8 @@ public sealed class ChatStore
         var adminRole = Guid.NewGuid().ToString("N");
         var memberRole = Guid.NewGuid().ToString("N");
         await using var db = await OpenAsync();
-        await using var tx = await db.BeginTransactionAsync();
-        var inviteCode = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        await using var tx = db.BeginTransaction();
+        var inviteCode = id[..12].ToUpperInvariant();
         await ExecuteInTransaction(db, tx, "INSERT INTO Servers(Id,Name,OwnerId,InviteCode,CreatedAt) VALUES($id,$name,$owner,$invite,$date)",
             ("$id", id), ("$name", name), ("$owner", ownerId), ("$invite", inviteCode), ("$date", DateTimeOffset.UtcNow.ToString("O")));
         await ExecuteInTransaction(db, tx, "INSERT INTO Roles(Id,ServerId,Name,Permissions,Color) VALUES($id,$server,'Owner',15,'#f5c66e'),($admin,$server,'Admin',15,'#a78bfa'),($member,$server,'Member',3,'#8b8cff')",
