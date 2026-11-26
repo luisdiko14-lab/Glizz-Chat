@@ -130,7 +130,7 @@ app.MapPost("/api/servers/{serverId}/members/{memberId}/role", async (HttpContex
     var userId = GetUserId(context);
     if (userId is null) return Results.Unauthorized();
     var assigned = await store.AssignRoleAsync(userId, serverId, memberId, request.RoleId ?? string.Empty);
-    return assigned ? Results.Ok(new { success = true }) : Results.Forbid();
+    return assigned ? Results.Ok(new { success = true }) : Results.StatusCode(StatusCodes.Status403Forbidden);
 });
 
 app.MapGet("/api/servers/{serverId}/channels", async (HttpContext context, string serverId) =>
@@ -147,7 +147,7 @@ app.MapPost("/api/servers/{serverId}/channels", async (HttpContext context, stri
     if (userId is null) return Results.Unauthorized();
     if (name.Length is < 2 or > 48) return Results.BadRequest(new { error = "Channel name must be 2–48 characters." });
     var created = await store.CreateChannelAsync(userId, serverId, name, type);
-    return created ? Results.Ok(new { success = true }) : Results.Forbid();
+    return created ? Results.Ok(new { success = true }) : Results.StatusCode(StatusCodes.Status403Forbidden);
 });
 
 app.MapGet("/api/servers/{serverId}/roles", async (HttpContext context, string serverId) =>
@@ -164,7 +164,7 @@ app.MapPost("/api/servers/{serverId}/roles", async (HttpContext context, string 
     if (userId is null) return Results.Unauthorized();
     if (name.Length is < 2 or > 32) return Results.BadRequest(new { error = "Role name must be 2–32 characters." });
     var created = await store.CreateRoleAsync(userId, serverId, name, request.Permissions, color);
-    return created ? Results.Ok(new { success = true }) : Results.Forbid();
+    return created ? Results.Ok(new { success = true }) : Results.StatusCode(StatusCodes.Status403Forbidden);
 });
 
 app.MapGet("/api/conversations", async (HttpContext context) =>
@@ -196,7 +196,7 @@ app.MapGet("/api/messages/{targetType}/{targetId}", async (HttpContext context, 
     var userId = GetUserId(context);
     if (userId is null) return Results.Unauthorized();
     if (targetType is not ("channel" or "conversation")) return Results.BadRequest();
-    if (!await store.CanAccessTargetAsync(userId, targetType, targetId)) return Results.Forbid();
+    if (!await store.CanAccessTargetAsync(userId, targetType, targetId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
     return Results.Ok(await store.GetMessagesAsync(userId, targetType, targetId));
 });
 
