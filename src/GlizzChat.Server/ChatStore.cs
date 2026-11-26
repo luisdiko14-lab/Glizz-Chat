@@ -38,7 +38,7 @@ public sealed class ChatStore
           CreatedAt TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS Servers(
-          Id TEXT PRIMARY KEY, Name TEXT NOT NULL, OwnerId TEXT NOT NULL,
+          Id TEXT PRIMARY KEY, Name TEXT NOT NULL, OwnerId TEXT NOT NULL, InviteCode TEXT NOT NULL,
           CreatedAt TEXT NOT NULL, FOREIGN KEY(OwnerId) REFERENCES Users(Id)
         );
         CREATE TABLE IF NOT EXISTS Roles(
@@ -156,8 +156,9 @@ public sealed class ChatStore
         var memberRole = Guid.NewGuid().ToString("N");
         await using var db = await OpenAsync();
         await using var tx = await db.BeginTransactionAsync();
-        await ExecuteInTransaction(db, tx, "INSERT INTO Servers(Id,Name,OwnerId,CreatedAt) VALUES($id,$name,$owner,$date)",
-            ("$id", id), ("$name", name), ("$owner", ownerId), ("$date", DateTimeOffset.UtcNow.ToString("O")));
+        var inviteCode = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        await ExecuteInTransaction(db, tx, "INSERT INTO Servers(Id,Name,OwnerId,InviteCode,CreatedAt) VALUES($id,$name,$owner,$invite,$date)",
+            ("$id", id), ("$name", name), ("$owner", ownerId), ("$invite", inviteCode), ("$date", DateTimeOffset.UtcNow.ToString("O")));
         await ExecuteInTransaction(db, tx, "INSERT INTO Roles(Id,ServerId,Name,Permissions,Color) VALUES($id,$server,'Owner',15,'#f5c66e'),($admin,$server,'Admin',15,'#a78bfa'),($member,$server,'Member',3,'#8b8cff')",
             ("$id", ownerRole), ("$admin", adminRole), ("$member", memberRole), ("$server", id));
         await ExecuteInTransaction(db, tx, "INSERT INTO ServerMembers(ServerId,UserId,RoleId) VALUES($server,$user,$role)",
@@ -168,23 +169,73 @@ public sealed class ChatStore
         return id;
     }
 
+    public async Task<bool> JoinServerAsync(string userId, string inviteCode)
+    {
+        await using var db = await OpenAsync();
+        await using var lookup = db.CreateCommand();
+        lookup.CommandText = "SELECT Id FROM Servers WHERE InviteCode=$code";
+        lookup.Parameters.AddWithValue("$code", inviteCode.Trim().ToUpperInvariant());
+        var serverId = await lookup.ExecuteScalarAsync() as string;
+        if (serverId is null) return false;
+        await using var roleLookup = db.CreateCommand();
+        roleLookup.CommandText = "SELECT Id FROM Roles WHERE ServerId=$server AND Name='Member'";
+        roleLookup.Parameters.AddWithValue("$server", serverId);
+        var roleId = await roleLookup.ExecuteScalarAsync() as string;
+        if (roleId is null) return false;
+        await using var insert = db.CreateCommand();
+        insert.CommandText = "INSERT OR IGNORE INTO ServerMembers(ServerId,UserId,RoleId) VALUES($server,$user,$role)";
+        insert.Parameters.AddWithValue("$server", serverId);
+        insert.Parameters.AddWithValue("$user", userId);
+        insert.Parameters.AddWithValue("$role", roleId);
+        await insert.ExecuteNonQueryAsync();
+        return true;
+    }
+
+    public async Task<IReadOnlyList<object>> GetMembersAsync(string userId, string serverId)
+    {
+        var items = new List<object>();
+        if (!await IsServerMemberAsync(userId, serverId)) return items;
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT u.Id,u.Username,r.Name,r.Color FROM ServerMembers m JOIN Users u ON u.Id=m.UserId JOIN Roles r ON r.Id=m.RoleId WHERE m.ServerId=$server ORDER BY u.Username";
+        cmd.Parameters.AddWithValue("$server", serverId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            items.Add(new { id = reader.GetString(0), username = reader.GetString(1), role = reader.GetString(2), color = reader.GetString(3) });
+        return items;
+    }
+
+    public async Task<bool> AssignRoleAsync(string actorId, string serverId, string memberId, string roleId)
+    {
+        if (!await HasPermissionAsync(actorId, serverId, 8)) return false;
+        if (await ScalarAsync("SELECT COUNT(*) FROM Roles WHERE Id=$role AND ServerId=$server", ("$role", roleId), ("$server", serverId)) == 0)
+            return false;
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE ServerMembers SET RoleId=$role WHERE ServerId=$server AND UserId=$member";
+        cmd.Parameters.AddWithValue("$role", roleId);
+        cmd.Parameters.AddWithValue("$server", serverId);
+        cmd.Parameters.AddWithValue("$member", memberId);
+        return await cmd.ExecuteNonQueryAsync() == 1;
+    }
+
     public async Task<IReadOnlyList<object>> GetServersAsync(string userId)
     {
         var items = new List<object>();
         await using var db = await OpenAsync();
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT s.Id,s.Name,s.OwnerId FROM Servers s JOIN ServerMembers m ON m.ServerId=s.Id WHERE m.UserId=$user ORDER BY s.Name";
+        cmd.CommandText = "SELECT s.Id,s.Name,s.OwnerId,s.InviteCode FROM Servers s JOIN ServerMembers m ON m.ServerId=s.Id WHERE m.UserId=$user ORDER BY s.Name";
         cmd.Parameters.AddWithValue("$user", userId);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
-            items.Add(new { id = reader.GetString(0), name = reader.GetString(1), ownerId = reader.GetString(2) });
+            items.Add(new { id = reader.GetString(0), name = reader.GetString(1), ownerId = reader.GetString(2), inviteCode = reader.GetString(3) });
         return items;
     }
 
     public async Task<IReadOnlyList<object>> GetChannelsAsync(string userId, string serverId)
     {
         var items = new List<object>();
-        if (!await IsServerMemberAsync(userId, serverId)) return items;
+        if (!await HasPermissionAsync(userId, serverId, 1)) return items;
         await using var db = await OpenAsync();
         await using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT Id,Name,Type,Position FROM Channels WHERE ServerId=$server ORDER BY Position,Name";
@@ -299,7 +350,11 @@ public sealed class ChatStore
 
     public async Task<bool> CanAccessTargetAsync(string userId, string targetType, string targetId)
     {
-        if (targetType == "channel") return await IsChannelMemberAsync(userId, targetId);
+        if (targetType == "channel")
+        {
+            var serverId = await ScalarStringAsync("SELECT ServerId FROM Channels WHERE Id=$channel", ("$channel", targetId));
+            return serverId is not null && await HasPermissionAsync(userId, serverId, 1);
+        }
         if (targetType == "conversation") return await IsConversationMemberAsync(userId, targetId);
         return false;
     }
@@ -307,6 +362,11 @@ public sealed class ChatStore
     public async Task<ChatMessage?> SaveMessageAsync(string targetType, string targetId, string userId, string username, string content)
     {
         if (!await CanAccessTargetAsync(userId, targetType, targetId)) return null;
+        if (targetType == "channel")
+        {
+            var serverId = await ScalarStringAsync("SELECT ServerId FROM Channels WHERE Id=$channel", ("$channel", targetId));
+            if (serverId is null || !await HasPermissionAsync(userId, serverId, 2)) return null;
+        }
         var message = new ChatMessage(Guid.NewGuid().ToString("N"), targetType, targetId, userId, username, content, DateTimeOffset.UtcNow);
         await using var db = await OpenAsync();
         await using var cmd = db.CreateCommand();
@@ -344,18 +404,28 @@ public sealed class ChatStore
         return items;
     }
 
-    public async Task<IReadOnlyList<string>> GetConversationMembersAsync(string userId, string conversationId)
+    public async Task<IReadOnlyList<object>> GetConversationMembersAsync(string userId, string conversationId)
     {
-        if (!await IsConversationMemberAsync(userId, conversationId)) return Array.Empty<string>();
-        var items = new List<string>();
+        if (!await IsConversationMemberAsync(userId, conversationId)) return Array.Empty<object>();
+        var items = new List<object>();
         await using var db = await OpenAsync();
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT UserId FROM ConversationMembers WHERE ConversationId=$id AND UserId<>$user";
+        cmd.CommandText = "SELECT u.Id,u.Username FROM ConversationMembers cm JOIN Users u ON u.Id=cm.UserId WHERE cm.ConversationId=$id AND cm.UserId<>$user";
         cmd.Parameters.AddWithValue("$id", conversationId);
         cmd.Parameters.AddWithValue("$user", userId);
         await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) items.Add(reader.GetString(0));
+        while (await reader.ReadAsync()) items.Add(new { id = reader.GetString(0), username = reader.GetString(1) });
         return items;
+    }
+
+    private async Task<string?> ScalarStringAsync(string sql, params (string Name, object Value)[] values)
+    {
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var item in values) cmd.Parameters.AddWithValue(item.Name, item.Value);
+        var result = await cmd.ExecuteScalarAsync();
+        return result is null or DBNull ? null : Convert.ToString(result);
     }
 
     private async Task<long> ScalarAsync(string sql, params (string Name, object Value)[] values)
