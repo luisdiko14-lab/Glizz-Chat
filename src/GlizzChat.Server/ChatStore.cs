@@ -315,7 +315,7 @@ public sealed class ChatStore
             }
             if (memberIds.Count < 2) return null;
             var idConversation = Guid.NewGuid().ToString("N");
-            await using var tx = await db.BeginTransactionAsync();
+            await using var tx = db.BeginTransaction();
             await ExecuteInTransaction(db, tx, "INSERT INTO Conversations(Id,Name,CreatedBy,CreatedAt) VALUES($id,$name,$creator,$date)",
                 ("$id", idConversation), ("$name", string.IsNullOrWhiteSpace(name) ? "Group chat" : name.Trim()), ("$creator", creatorId), ("$date", DateTimeOffset.UtcNow.ToString("O")));
             foreach (var memberId in memberIds)
