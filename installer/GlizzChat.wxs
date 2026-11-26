@@ -41,7 +41,7 @@
                  Condition="NOT Installed" />
     <CustomAction Id="RunPrerequisites"
                   BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
-                  DllEntry="WixQuietExec64"
+                  DllEntry="WixQuietExec"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
