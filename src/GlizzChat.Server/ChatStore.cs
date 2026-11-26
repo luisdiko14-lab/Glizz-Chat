@@ -359,6 +359,11 @@ public sealed class ChatStore
         return false;
     }
 
+    public async Task<bool> AreConversationPeersAsync(string userA, string userB) =>
+        userA != userB && await ScalarAsync(
+            "SELECT COUNT(*) FROM ConversationMembers a JOIN ConversationMembers b ON b.ConversationId=a.ConversationId WHERE a.UserId=$a AND b.UserId=$b",
+            ("$a", userA), ("$b", userB)) > 0;
+
     public async Task<ChatMessage?> SaveMessageAsync(string targetType, string targetId, string userId, string username, string content)
     {
         if (!await CanAccessTargetAsync(userId, targetType, targetId)) return null;

@@ -53,6 +53,8 @@ public sealed class ChatHub(ChatStore store) : Hub
 
     public async Task SendCallSignal(string targetUserId, object signal)
     {
+        if (!await store.AreConversationPeersAsync(UserId, targetUserId))
+            throw new HubException("You can only call someone in a shared direct or group conversation.");
         await Clients.Group(UserGroup(targetUserId)).SendAsync("CallSignal", new
         {
             fromUserId = UserId,
@@ -63,8 +65,8 @@ public sealed class ChatHub(ChatStore store) : Hub
 
     public async Task JoinVoiceChannel(string channelId)
     {
-        if (!await store.IsChannelMemberAsync(UserId, channelId))
-            throw new HubException("You cannot join this voice channel.");
+        if (!await store.CanAccessTargetAsync(UserId, "channel", channelId))
+            throw new HubException("You do not have permission to join this voice channel.");
         var group = VoiceGroup(channelId);
         await Groups.AddToGroupAsync(Context.ConnectionId, group);
         await Clients.OthersInGroup(group).SendAsync("VoicePeerJoined", new { userId = UserId, username = Username });
@@ -80,7 +82,8 @@ public sealed class ChatHub(ChatStore store) : Hub
 
     public async Task RelayVoiceSignal(string channelId, string targetUserId, object signal)
     {
-        if (!await store.IsChannelMemberAsync(UserId, channelId)) return;
+        if (!await store.CanAccessTargetAsync(UserId, "channel", channelId) ||
+            !await store.IsChannelMemberAsync(targetUserId, channelId)) return;
         await Clients.Group(UserGroup(targetUserId)).SendAsync("VoiceSignal", new
         {
             channelId,

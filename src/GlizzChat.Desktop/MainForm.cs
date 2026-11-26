@@ -51,6 +51,7 @@ public sealed class MainForm : Form
         {
             Directory.CreateDirectory(_profileDirectory);
             StartLocalServerIfBundled();
+            await EnsureLocalServerReadyAsync();
             var environment = await CoreWebView2Environment.CreateAsync(null, _profileDirectory);
             await _browser.EnsureCoreWebView2Async(environment);
 
@@ -116,6 +117,26 @@ public sealed class MainForm : Form
             ? CoreWebView2PermissionState.Allow
             : CoreWebView2PermissionState.Deny;
         e.Handled = true;
+    }
+
+    private async Task EnsureLocalServerReadyAsync()
+    {
+        var serverPath = Path.Combine(AppContext.BaseDirectory, "server", "GlizzChat.Server.exe");
+        if (!File.Exists(serverPath)) return;
+
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            try
+            {
+                using var response = await client.GetAsync("http://127.0.0.1:5080/health");
+                if (response.IsSuccessStatusCode) return;
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            await Task.Delay(250);
+        }
+        throw new InvalidOperationException("The bundled Glizz Chat server did not become ready on http://127.0.0.1:5080.");
     }
 
     private void StartLocalServerIfBundled()
